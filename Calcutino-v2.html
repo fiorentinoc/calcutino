@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Aberturas - MDT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border-top-color: #3498db;
+            -webkit-animation: spin 1s linear infinite;
+            animation: spin 1s linear infinite;
+        }
+        @-webkit-keyframes spin {
+            0% { -webkit-transform: rotate(0deg); }
+            100% { -webkit-transform: rotate(360deg); }
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #print-modal {
+            display: none;
+        }
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-modal, #print-modal * {
+                visibility: visible;
+            }
+            #print-modal {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                display: block !important; /* Make it visible for printing */
+            }
+            #print-content {
+                font-family: 'Courier New', Courier, monospace;
+                font-size: 9pt;
+                color: #000;
+            }
+            #print-controls {
+                display: none;
+            }
+            @page {
+                size: 55mm auto;
+                margin: 5mm;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-6 max-w-2xl">
+        
+        <header class="bg-white rounded-xl shadow-md p-6 mb-6">
+            <h1 class="text-2xl md:text-3xl font-bold text-gray-900 text-center">Calculadora de Aberturas</h1>
+            <p class="text-center text-gray-500 mt-1">By Christian Fiorentino</p>
+        </header>
+
+        <main class="bg-white rounded-xl shadow-md p-6">
+            <div class="space-y-6">
+                <!-- 1. Selección de Línea -->
+                <div>
+                    <label for="lineaProducto" class="block text-sm font-medium text-gray-700 mb-2">1. Seleccione la Línea</label>
+                    <select id="lineaProducto" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        <option value="">-- Elija una línea --</option>
+                        <option value="clasica">Línea Clásica (Herrero)</option>
+                        <option value="actual">Línea Actual (Módena)</option>
+                    </select>
+                </div>
+
+                <!-- 2. Selección de Abertura -->
+                <div>
+                    <label for="tipoAbertura" class="block text-sm font-medium text-gray-700 mb-2">2. Seleccione el tipo de abertura</label>
+                    <select id="tipoAbertura" class="w-full p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition" disabled>
+                        <option value="">-- Primero elija una línea --</option>
+                    </select>
+                </div>
+
+                <!-- 3. Ingreso de Medidas -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">3. Ingrese las medidas (en milímetros)</label>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="ancho" class="block text-xs font-medium text-gray-600">Ancho (A)</label>
+                            <input type="number" id="ancho" placeholder="Ej: 1500" class="w-full mt-1 p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        </div>
+                        <div>
+                            <label for="alto" class="block text-xs font-medium text-gray-600">Alto (H)</label>
+                            <input type="number" id="alto" placeholder="Ej: 1100" class="w-full mt-1 p-3 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Botón de Cálculo -->
+                <button id="calcularBtn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition duration-300 ease-in-out transform hover:scale-105">
+                    Calcular Despiece
+                </button>
+            </div>
+        </main>
+
+        <!-- 5. Área de Resultados -->
+        <div id="resultado" class="mt-6">
+            <div id="loader" class="hidden justify-center items-center py-8">
+                <div class="loader ease-linear rounded-full border-8 border-t-8 border-gray-200 h-24 w-24"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Print Modal -->
+    <div id="print-modal" class="fixed inset-0 bg-black bg-opacity-50 justify-center items-center z-50">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 max-w-md">
+            <div id="print-content" class="mb-6">
+                <!-- Print content will be injected here -->
+            </div>
+            <div id="print-controls" class="flex justify-end gap-4">
+                <button id="cancel-print-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition">Cancelar</button>
+                <button id="ok-print-btn" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // --- BASE DE DATOS DE PERFILES Y PESOS (UNIFICADA) ---
+        const pesosPerfiles = {
+            // Línea Clásica & Actual - Unificada y Completa
+            'MT-0001': { peso_kg_m: 0.907 }, 'MT-0002': { peso_kg_m: 0.505 }, 'MT-0003': { peso_kg_m: 0.564 },
+            'MT-0004': { peso_kg_m: 0.497 }, 'MT-0005': { peso_kg_m: 0.408 }, 'MT-0006': { peso_kg_m: 0.267 },
+            'MT-0007': { peso_kg_m: 0.697 }, 'MT-0010': { peso_kg_m: 0.629 }, 'MT-0011': { peso_kg_m: 1.688 },
+            'MT-0017': { peso_kg_m: 1.048 }, 'MT-0019': { peso_kg_m: 0.381 }, 'MT-0023': { peso_kg_m: 0.362 },
+            'MT-0024': { peso_kg_m: 0.578 }, 'MT-0039': { peso_kg_m: 1.285 }, 'MT-0040': { peso_kg_m: 0.140 },
+            'MT-0042': { peso_kg_m: 0.475 }, 'MT-0049': { peso_kg_m: 0.518 }, 'MT-0053': { peso_kg_m: 0.694 },
+            'MT-0054': { peso_kg_m: 0.670 }, 'MT-0127': { peso_kg_m: 0.378 }, 'MT-0145': { peso_kg_m: 1.326 },
+            'MT-0153': { peso_kg_m: 0.186 }, 'MT-0185': { peso_kg_m: 1.339 }, 'MT-0186': { peso_kg_m: 1.204 },
+            'MT-0187': { peso_kg_m: 0.518 }, 'MT-0200': { peso_kg_m: 1.266 }, 'MT-0201': { peso_kg_m: 0.662 },
+            'MT-0202': { peso_kg_m: 0.716 }, 'MT-0203': { peso_kg_m: 0.651 }, 'MT-0204': { peso_kg_m: 0.705 },
+            'MT-0205': { peso_kg_m: 0.327 }, 'MT-0206': { peso_kg_m: 0.184 }, 'MT-0207': { peso_kg_m: 0.613 },
+            'MT-0208': { peso_kg_m: 0.802 }, 'MT-0209': { peso_kg_m: 1.256 }, 'MT-0210': { peso_kg_m: 0.786 },
+            'MT-0211': { peso_kg_m: 0.848 }, 'MT-0212': { peso_kg_m: 0.313 }, 'MT-0213': { peso_kg_m: 0.257 },
+            'MT-0214': { peso_kg_m: 1.088 }, 'MT-0215': { peso_kg_m: 0.861 }, 'MT-0216': { peso_kg_m: 0.726 },
+            'MT-0217': { peso_kg_m: 0.292 }, 'MT-0218': { peso_kg_m: 1.085 }, 'MT-0219': { peso_kg_m: 1.647 },
+            'MT-0220': { peso_kg_m: 0.176 }, 'MT-0221': { peso_kg_m: 0.767 }, 'MT-0222': { peso_kg_m: 0.840 },
+            'MT-0223': { peso_kg_m: 0.915 }, 'MT-0224': { peso_kg_m: 0.780 }, 'MT-0225': { peso_kg_m: 0.257 },
+            'MT-0226': { peso_kg_m: 0.211 }, 'MT-0227': { peso_kg_m: 0.864 }, 'MT-0228': { peso_kg_m: 0.186 },
+            'MT-0229': { peso_kg_m: 0.764 }, 'MT-0230': { peso_kg_m: 0.213 }, 'MT-0231': { peso_kg_m: 0.159 },
+            'MT-0232': { peso_kg_m: 0.181 }, 'MT-0233': { peso_kg_m: 0.135 }, 'MT-0234': { peso_kg_m: 0.886 },
+            'MT-0235': { peso_kg_m: 0.902 }, 'MT-0236': { peso_kg_m: 0.902 }, 'MT-0237': { peso_kg_m: 0.181 },
+            'MT-0238': { peso_kg_m: 0.184 }, 'MT-0239': { peso_kg_m: 0.724 }, 'MT-0240': { peso_kg_m: 1.652 },
+            'MT-0241': { peso_kg_m: 0.969 }, 'MT-0243': { peso_kg_m: 0.545 }, 'MT-0244': { peso_kg_m: 0.896 },
+            'MT-0245': { peso_kg_m: 0.613 }, 'MT-0246': { peso_kg_m: 0.286 }, 'MT-0248': { peso_kg_m: 0.608 },
+            'MT-0249': { peso_kg_m: 0.632 }, 'MT-0250': { peso_kg_m: 0.567 }, 'MT-0251': { peso_kg_m: 0.780 },
+            'MT-0252': { peso_kg_m: 1.188 }, 'MT-0253': { peso_kg_m: 0.667 }, 'MT-0254': { peso_kg_m: 0.289 },
+            'MT-0255': { peso_kg_m: 0.389 }, 'MT-0256': { peso_kg_m: 0.446 }, 'MT-0257': { peso_kg_m: 0.235 },
+            'MT-0258': { peso_kg_m: 1.061 }, 'MT-0259': { peso_kg_m: 0.748 }, 'MT-0260': { peso_kg_m: 1.099 },
+            'MT-0261': { peso_kg_m: 1.274 }, 'MT-0262': { peso_kg_m: 0.680 }, 'MT-0263': { peso_kg_m: 1.550 },
+            'MT-0264': { peso_kg_m: 0.713 }, 'MT-0265': { peso_kg_m: 0.535 }, 'MT-0266': { peso_kg_m: 0.383 },
+            'MT-0267': { peso_kg_m: 0.348 }, 'MT-0268': { peso_kg_m: 0.424 }, 'MT-0269': { peso_kg_m: 0.667 },
+            'MT-0270': { peso_kg_m: 0.653 }, 'MT-0272': { peso_kg_m: 0.486 }, 'MT-0273': { peso_kg_m: 1.431 },
+            'MT-0274': { peso_kg_m: 0.953 }, 'MT-0275': { peso_kg_m: 0.883 }, 'MT-0276': { peso_kg_m: 1.291 },
+            'MT-0277': { peso_kg_m: 0.518 }, 'MT-0280': { peso_kg_m: 1.193 }, 'MT-0281': { peso_kg_m: 1.058 },
+            'MT-0282': { peso_kg_m: 0.140 }, 'MT-0283': { peso_kg_m: 0.537 }, 'MT-0284': { peso_kg_m: 1.647 },
+            'MT-0315': { peso_kg_m: 0.381 }, 'MT-0316': { peso_kg_m: 0.794 }, 'MT-0324': { peso_kg_m: 0.208 },
+            'MT-0325': { peso_kg_m: 0.824 }, 'MT-0326': { peso_kg_m: 0.616 }, 'MT-0383': { peso_kg_m: 0.797 },
+            'MT-0415': { peso_kg_m: 0.200 }, 'MT-0421': { peso_kg_m: 0.729 }, 'MT-0422': { peso_kg_m: 0.313 },
+            'MT-0505': { peso_kg_m: 0.481 }, 'MT-0507': { peso_kg_m: 0.111 }, 'MT-0509': { peso_kg_m: 0.840 },
+            'MT-0510': { peso_kg_m: 1.207 }, 'MT-0511': { peso_kg_m: 0.103 }, 'MT-0519': { peso_kg_m: 0.262 },
+            'MT-0524': { peso_kg_m: 0.672 }, 'MT-0527': { peso_kg_m: 0.581 }, 'MT-0599': { peso_kg_m: 0.605 },
+            'MT-0687': { peso_kg_m: 0.724 }, 'MT-0690': { peso_kg_m: 0.486 }, 'MT-0691': { peso_kg_m: 1.323 },
+            'MT-0805': { peso_kg_m: 0.197 }, 'MT-0806': { peso_kg_m: 0.116 }, 'MT-0808': { peso_kg_m: 1.326 },
+            'MT-0811': { peso_kg_m: 0.761 }, 'MT-0812': { peso_kg_m: 1.377 }, 'MT-0813': { peso_kg_m: 1.210 },
+            'MT-0814': { peso_kg_m: 0.270 }, 'MT-0815': { peso_kg_m: 0.189 }, 'MT-0822': { peso_kg_m: 0.429 },
+            'MT-0824': { peso_kg_m: 0.907 }, 'MT-0825': { peso_kg_m: 0.429 }, 'MT-0826': { peso_kg_m: 0.259 },
+            'MT-0829': { peso_kg_m: 0.197 }, 'MT-0839': { peso_kg_m: 0.913 }, 'MT-0840': { peso_kg_m: 0.926 },
+            'MT-0841': { peso_kg_m: 0.543 }, 'MT-0845': { peso_kg_m: 1.069 }, 'MT-0846': { peso_kg_m: 0.335 },
+            'MT-0850': { peso_kg_m: 0.837 }, 'MT-0851': { peso_kg_m: 0.224 }, 'MT-0853': { peso_kg_m: 0.829 },
+            'MT-0854': { peso_kg_m: 0.726 }, 'MT-0901': { peso_kg_m: 0.743 }, 'MT-0902': { peso_kg_m: 0.432 },
+            'MT-0903': { peso_kg_m: 0.462 }, 'MT-0904': { peso_kg_m: 0.410 }, 'MT-0905': { peso_kg_m: 0.313 },
+            'MT-0906': { peso_kg_m: 0.186 }, 'MT-0907': { peso_kg_m: 0.524 }, 'MT-0908': { peso_kg_m: 0.151 },
+            'MT-0913': { peso_kg_m: 0.621 }, 'MT-0914': { peso_kg_m: 0.524 }, 'MT-0915': { peso_kg_m: 0.281 },
+            'MT-0916': { peso_kg_m: 0.716 }, 'MT-0917': { peso_kg_m: 0.513 }, 'MT-0918': { peso_kg_m: 0.513 },
+            'MT-0919': { peso_kg_m: 0.273 }, 'MT-0920': { peso_kg_m: 0.419 }, 'MT-0921': { peso_kg_m: 0.413 },
+            'MT-0922': { peso_kg_m: 0.478 }, 'MT-0925': { peso_kg_m: 0.251 }, 'MT-0932': { peso_kg_m: 0.243 },
+            'MT-0934': { peso_kg_m: 0.192 }, 'MT-0944': { peso_kg_m: 0.810 }, 'MT-0945': { peso_kg_m: 0.464 },
+            'MT-0949': { peso_kg_m: 0.381 }, 'MT-0950': { peso_kg_m: 0.651 }, 'MT-0951': { peso_kg_m: 0.645 },
+            'MT-0952': { peso_kg_m: 0.621 }, 'MT-0953': { peso_kg_m: 0.626 }, 'MT-0954': { peso_kg_m: 0.697 },
+            'MT-0960': { peso_kg_m: 0.667 }, 'MT-0963': { peso_kg_m: 0.494 }, 'MT-0965': { peso_kg_m: 1.069 },
+            'MT-0966': { peso_kg_m: 0.189 }, 'MT-0967': { peso_kg_m: 0.429 }, 'MT-0969': { peso_kg_m: 1.166 },
+            'MT-0970': { peso_kg_m: 0.367 }, 'MT-0971': { peso_kg_m: 0.348 }, 'MT-0972': { peso_kg_m: 0.224 },
+            'MT-0973': { peso_kg_m: 0.359 }, 'MT-0976': { peso_kg_m: 0.389 }, 'MT-0978': { peso_kg_m: 0.583 },
+            'MT-0979': { peso_kg_m: 0.626 }, 'MT-0987': { peso_kg_m: 1.312 }, 'MT-0988': { peso_kg_m: 0.869 },
+            'MT-0990': { peso_kg_m: 0.486 }, 'MT-0994': { peso_kg_m: 0.929 }, 'MT-0995': { peso_kg_m: 0.932 },
+            'MT-1110': { peso_kg_m: 0.211 }, 'MT-1148': { peso_kg_m: 0.737 }, 'MT-1211': { peso_kg_m: 0.999 },
+            'MT-1223': { peso_kg_m: 1.280 }, 'MT-1257': { peso_kg_m: 1.183 }, 'MT-1258': { peso_kg_m: 1.169 },
+            'MT-1272': { peso_kg_m: 1.085 }, 'MT-1273': { peso_kg_m: 1.185 }, 'MT-1573': { peso_kg_m: 0.135 },
+            'MT-1868': { peso_kg_m: 1.053 }, 'MT-1913': { peso_kg_m: 0.127 }, 'MT-2210': { peso_kg_m: 0.983 },
+            'MT-2220': { peso_kg_m: 0.545 }, 'MT-2428': { peso_kg_m: 0.381 }, 'MT-2582': { peso_kg_m: 0.872 },
+            'MT-2610': { peso_kg_m: 0.594 }, 'MT-2681': { peso_kg_m: 0.294 }, 'MT-2682': { peso_kg_m: 1.207 },
+            'MT-2686': { peso_kg_m: 0.302 }, 'MT-2687': { peso_kg_m: 0.243 }, 'MT-2690': { peso_kg_m: 0.116 },
+            'MT-2691': { peso_kg_m: 0.159 }, 'MT-2692': { peso_kg_m: 0.162 }, 'MT-2693': { peso_kg_m: 0.786 },
+            'MT-2694': { peso_kg_m: 0.362 }, 'MT-2695': { peso_kg_m: 0.173 }, 'MT-2696': { peso_kg_m: 1.026 },
+            'MT-2705': { peso_kg_m: 0.529 }, 'MT-2706': { peso_kg_m: 0.305 }, 'MT-2707': { peso_kg_m: 0.448 },
+            'MT-2708': { peso_kg_m: 0.151 }, 'MT-2721': { peso_kg_m: 1.328 }, 'MT-2722': { peso_kg_m: 0.988 },
+            'MT-2733': { peso_kg_m: 0.483 }, 'MT-2734': { peso_kg_m: 0.632 }, 'MT-2740': { peso_kg_m: 0.740 },
+            'MT-2765': { peso_kg_m: 0.435 }, 'MT-2794': { peso_kg_m: 0.208 }, 'MT-2901': { peso_kg_m: 0.259 },
+            'MT-2907': { peso_kg_m: 0.211 }, 'MT-2963': { peso_kg_m: 0.359 }, 'MT-2964': { peso_kg_m: 0.338 },
+            'MT-2965': { peso_kg_m: 0.556 }, 'MT-2966': { peso_kg_m: 0.551 }, 'MT-3202': { peso_kg_m: 0.348 },
+            'MT-6090': { peso_kg_m: 0.159 }, 'MT-6535': { peso_kg_m: 0.166 }
+        };
+
+        // --- BASE DE DATOS DE ABERTURAS ---
+        const aberturasPorLinea = {
+            clasica: {
+                _nombres: {
+                    "panoFijoSimple": "Paño Fijo (Marco Simple)", "panoFijoAngosto": "Paño Fijo (Marco Angosto)",
+                    "ventanaRebatir1Hoja": "Ventana Rebatir 1 Hoja", "ventanaRebatir2Hojas": "Ventana Rebatir 2 Hojas",
+                    "banderola": "Ventana Banderola", "ventiluz": "Ventana Ventiluz", "puertaRebatir25mmRecto": "Puerta Rebatir 25mm (Marco Recto)",
+                    "puertaRebatir25mmSimple": "Puerta Rebatir 25mm (Marco Simple)", "puertaRebatir36mm": "Puerta Rebatir 36mm",
+                    "puertaRebatir45mm": "Puerta Rebatir 45mm", "puertaMosquiteroRebatir": "Puerta Mosquitero de Rebatir",
+                    "postigonRebatir1Hoja": "Postigón de Rebatir 1 Hoja", "postigonRebatir2Hojas": "Postigón de Rebatir 2 Hojas",
+                    "ventanaCorrediza2HojasReforzada": "Ventana Corrediza 2 Hojas (Reforzada)", "ventanaCorrediza2HojasStd": "Ventana Corrediza 2 Hojas (Estándar)",
+                    "puertaCorrediza2Hojas": "Puerta Corrediza 2 Hojas", "ventanaCorrediza3Hojas": "Ventana Corrediza 3 Hojas",
+                    "puertaCorrediza3Hojas": "Puerta Corrediza 3 Hojas", "ventanaCorredizaDuo2Hojas": "Ventana Corrediza Dúo 2 Hojas (45°)"
+                },
+                "panoFijoSimple": { pagina: 34, perfiles: [ { codigo: 'MT-0907', desc: 'Marco perimetral', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0907', desc: 'Marco perimetral', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0994', desc: 'Travesaño', formula: 'A-44', corte: '90-90', cantidad: 1 } ] },
+                "panoFijoAngosto": { pagina: 34, perfiles: [ { codigo: 'MT-0973', desc: 'Marco paño fijo', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0973', desc: 'Marco paño fijo', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0960', desc: 'Travesaño angosto', formula: 'A-44', corte: '90-90', cantidad: 1 } ] },
+                "ventanaRebatir1Hoja": { pagina: 38, perfiles: [ { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0976', desc: 'Parante hoja', formula: 'H-52', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo / Cabezal', formula: 'A-112', corte: '90-90', cantidad: 2 } ] },
+                "ventanaRebatir2Hojas": { pagina: 38, perfiles: [ { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0976', desc: 'Parante hoja', formula: 'H-52', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0902', desc: 'Zócalo / Cabezal', formula: '(A/2)-87', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0932', desc: 'Encuentro central', formula: 'H-52', corte: '90-90', cantidad: 2 } ] },
+                "banderola": { pagina: 40, perfiles: [ { codigo: 'MT-0916', desc: 'Marco', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0916', desc: 'Marco', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0915', desc: 'Bisagra', formula: 'A-58', corte: '90-90', cantidad: 1 }, { codigo: 'MT-0917', desc: 'Hoja inferior', formula: 'H-58', corte: '45-45', cantidad: 2 } ] },
+                "ventiluz": { pagina: 40, perfiles: [ { codigo: 'MT-0914', desc: 'Marco', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0914', desc: 'Marco', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-1913', desc: 'Botagua', formula: 'A', corte: '90-90', cantidad: 1 }, { codigo: 'MT-0915', desc: 'Bisagra', formula: 'A-58', corte: '90-90', cantidad: 1 }, { codigo: 'MT-0918', desc: 'Hoja superior', formula: 'H-58', corte: '45-45', cantidad: 2 } ] },
+                "puertaRebatir25mmRecto": { pagina: 44, perfiles: [ { codigo: 'MT-0950', desc: 'Marco recto', formula: 'H', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0950', desc: 'Marco recto', formula: 'A', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0951', desc: 'Parante de hoja', formula: 'H-33', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo/Cabezal', formula: 'A-187', corte: '90-90', cantidad: 2 } ] },
+                "puertaRebatir25mmSimple": { pagina: 44, perfiles: [ { codigo: 'MT-0967', desc: 'Marco 31.5mm', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco 31.5mm', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0913', desc: 'Parante de hoja', formula: 'H-33', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo/Cabezal', formula: 'A-187', corte: '90-90', cantidad: 2 } ] },
+                "puertaRebatir36mm": { pagina: 51, perfiles: [ { codigo: 'MT-0524', desc: 'Marco Jamba', formula: 'H', corte: '45-90', cantidad: 2 }, { codigo: 'MT-0524', desc: 'Marco Dintel', formula: 'A', corte: '45-45', cantidad: 1 }, { codigo: 'MT-0509', desc: 'Batiente', formula: 'H-33', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0510', desc: 'Travesaño', formula: 'A-174', corte: '90-90', cantidad: 2 } ] },
+                "puertaRebatir45mm": { pagina: 57, perfiles: [ { codigo: 'MT-0811', desc: 'Marco Jambas', formula: 'H', corte: '45-90', cantidad: 2 }, { codigo: 'MT-0811', desc: 'Marco Dintel', formula: 'A', corte: '45-45', cantidad: 1 }, { codigo: 'MT-0813', desc: 'Batiente hoja', formula: 'H-33', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0812', desc: 'Travesaño Inferior/Superior', formula: 'A-211', corte: '90-90', cantidad: 2 } ] },
+                "puertaMosquiteroRebatir": { pagina: 63, perfiles: [ { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'H', corte: '45-90', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'A', corte: '45-45', cantidad: 1 }, { codigo: 'MT-0822', desc: 'Batiente mosquitero', formula: 'H-33', corte: '90-45', cantidad: 2 }, { codigo: 'MT-0599', desc: 'Travesaño', formula: 'A-88', corte: '90-90', cantidad: 2 } ] },
+                "postigonRebatir1Hoja": { pagina: 65, perfiles: [ { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0976', desc: 'Parante hoja postigón', formula: 'H-56', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo y cabezal', formula: 'A-115', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0006', desc: 'Tablilla postigón', formula: 'A-102', corte: '90-90', cantidad: 10 } ] },
+                "postigonRebatir2Hojas": { pagina: 65, perfiles: [ { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0967', desc: 'Marco simple 31mm', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0976', desc: 'Parante hoja postigón', formula: 'H-56', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0932', desc: 'Solapa central', formula: 'H-56', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo y cabezal', formula: '(A/2)-92', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0006', desc: 'Tablilla postigón', formula: '(A/2)-74', corte: '90-90', cantidad: 20 } ] },
+                "ventanaCorrediza2HojasReforzada": { pagina: 68, perfiles: [ { codigo: 'MT-0901', desc: 'Marco liviano', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0901', desc: 'Marco liviano', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0903', desc: 'Parante lateral', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0904', desc: 'Parante central', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Travesaño hoja', formula: '(A/2)-100', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0944', desc: 'Travesaño reforzado', formula: '(A/2)-100', corte: '90-90', cantidad: 2 } ] },
+                "ventanaCorrediza2HojasStd": { pagina: 111, perfiles: [ { codigo: 'MT-2610', desc: 'Marco dos guías', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-2610', desc: 'Marco dos guías', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-2963', desc: 'Parante lateral', formula: 'H-63', corte: '45-45', cantidad: 2 }, { codigo: 'MT-2428', desc: 'Umbral y dintel hoja', formula: '(A/2)-95', corte: '45-45', cantidad: 4 }, { codigo: 'MT-2964', desc: 'Parante central', formula: 'H-63', corte: '90-90', cantidad: 4 } ] },
+                "puertaCorrediza2Hojas": { pagina: 73, perfiles: [ { codigo: 'MT-0001', desc: 'Marco reforzado', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0017', desc: 'Umbral puerta', formula: 'A', corte: '90-90', cantidad: 1 }, { codigo: 'MT-0053', desc: 'Parante lateral', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0054', desc: 'Parante central', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0944', desc: 'Travesaño reforzado', formula: '(A/2)-100', corte: '90-90', cantidad: 4 } ] },
+                "ventanaCorrediza3Hojas": { pagina: 80, perfiles: [ { codigo: 'MT-0691', desc: 'Marco tres guías', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0691', desc: 'Marco tres guías', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0903', desc: 'Parante lateral', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0904', desc: 'Parante central', formula: 'H-66', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0902', desc: 'Zócalo/Cabezal (ext)', formula: '(A/3)-87', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0902', desc: 'Zócalo/Cabezal (int)', formula: '(A/3)-72', corte: '90-90', cantidad: 4 } ] },
+                "puertaCorrediza3Hojas": { pagina: 83, perfiles: [ { codigo: 'MT-0691', desc: 'Marco tres guías', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0691', desc: 'Marco tres guías', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0003', desc: 'Parante lateral', formula: 'H-66', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0004', desc: 'Parante central', formula: 'H-66', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0002', desc: 'Zócalo/Cabezal (ext)', formula: '(A/3)-87', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0002', desc: 'Zócalo/Cabezal (int)', formula: '(A/3)-72', corte: '90-90', cantidad: 4 } ] },
+                "ventanaCorredizaDuo2Hojas": { pagina: 95, perfiles: [ { codigo: 'MT-0901', desc: 'Marco liviano', formula: 'H', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0901', desc: 'Marco liviano', formula: 'A', corte: '45-45', cantidad: 2 }, { codigo: 'MT-0421', desc: 'Parante lateral hoja', formula: 'H-66', corte: '45-45', cantidad: 4 }, { codigo: 'MT-0421', desc: 'Umbral y dintel hoja', formula: '(A/2)-5', corte: '45-45', cantidad: 4 }, { codigo: 'MT-0422', desc: 'Parante central', formula: 'H-66', corte: '90-90', cantidad: 2 } ] }
+            },
+            actual: {
+                _nombres: {
+                    "panoFijo75mm": "Paño Fijo 75mm", 
+                    "panoFijoCurvo": "Paño Fijo Curvo", 
+                    "panoFijoRecto": "Paño Fijo Recto 45mm",
+                    "ventanaRebatir1Hoja45mm": "Ventana Rebatir/Oscilobatiente 1 Hoja Marco 45mm", 
+                    "ventanaRebatir1Hoja75mm": "Ventana Rebatir/Oscilobatiente 1 Hoja Marco 75mm",
+                    "ventanaRebatir2Hojas45mm": "Ventana Rebatir / Oscilobatiente 2 Hojas 45mm",
+                    "ventanaRebatir2Hojas75mm": "Ventana Rebatir / Oscilobatiente 2 Hojas 75mm",
+                    "ventiluzRecto": "Ventana Ventiluz (Borde Recto)",
+                    "ventiluzCurvo": "Ventana Ventiluz (Borde Curvo)",
+                    "banderolaRecto": "Ventana Banderola (Borde Recto)", 
+                    "banderolaCurvo": "Ventana Banderola (Borde Curvo)",
+                    "puertaRebatir1HojaBR": "Puerta Rebatir 1 Hoja (Borde Recto)", 
+                    "puertaRebatir1HojaBC": "Puerta Rebatir 1 Hoja (Borde Curvo)",
+                    
+                    "puertaRebatir2HojasBR": "Puerta Rebatir 2 Hojas (Borde Recto)",
+                    "puertaRebatir2HojasBC": "Puerta Rebatir 2 Hojas (Borde Curvo)",
+                    "ventanaCorrediza2HojasVS": "Ventana Corrediza 2 Hojas (VS)", 
+                    "ventanaCorrediza2HojasDVH": "Ventana Corrediza 2 Hojas (DVH)",
+                    "puertaCorrediza2HojasVS": "Puerta Corrediza 2 Hojas (VS)", 
+                    "puertaCorrediza2HojasDVH": "Puerta Corrediza 2 Hojas (DVH)"
+                },
+                "panoFijo75mm": { pagina: 44, perfiles: [ 
+                    { codigo: 'MT-2220', desc: 'Jambas premarco', formula: 'H+35', corte: '45', cantidad: 2 }, 
+                    { codigo: 'MT-2220', desc: 'Umbral y dintel premarco', formula: 'A+35', corte: '45', cantidad: 2 },
+                    { codigo: 'MT-0202', desc: 'Marco 75mm', formula: 'H', corte: '45', cantidad: 2 }, 
+                    { codigo: 'MT-0202', desc: 'Marco 75mm', formula: 'A', corte: '45', cantidad: 2 },
+                    { codigo: 'MT-0906', desc: 'Jambas contramarco', formula: 'H+55', corte: '45', cantidad: 2 }, 
+                    { codigo: 'MT-0906', desc: 'Umbral y dintel contramarco', formula: 'A+55', corte: '45', cantidad: 2 },
+                    { codigo: 'MT-0270', desc: 'Travesaño horizontal VR', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0270', desc: 'Travesaño vertical VR', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño hor angosto', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño ver angosto', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño hor ancho', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño ver ancho', formula: 'H-51', corte: '90', cantidad: 1 },
+                ] },
+                "panoFijoCurvo": { pagina: 40, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Jambas premarco', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Umbral y dintel premarco', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Jambas contramarco', formula: 'H+53', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Umbral y dintel contramarco', formula: 'A+53', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0229', desc: 'Jambas marco curvo', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0229', desc: 'Umbral y dintel marco curvo', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0264', desc: 'Travesaño hor curvo ', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0264', desc: 'Travesaño ver curvo ', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0270', desc: 'Travesaño horizontal VR', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0270', desc: 'Travesaño vertical VR', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño hor angosto', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño ver angosto', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño hor ancho', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño ver ancho', formula: 'H-51', corte: '90', cantidad: 1 },
+                ] },
+                "panoFijoRecto": { pagina: 40, perfiles: [
+                    { codigo: 'MT-0205', desc: 'Jambas premarco', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Umbral y dintel premarco', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Jambas contramarco', formula: 'H+53', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Umbral y dintel contramarco', formula: 'A+53', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Jambas marco recto', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Umbral y dintel marco recto', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0270', desc: 'Travesaño horizontal VR', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0270', desc: 'Travesaño vertical VR', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño hor angosto', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0221', desc: 'Travesaño ver angosto', formula: 'H-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño hor ancho', formula: 'A-51', corte: '90', cantidad: 1 },
+                    { codigo: 'MT-0222', desc: 'Travesaño ver ancho', formula: 'H-51', corte: '90', cantidad: 1 },
+                ] },
+                "ventanaRebatir1Hoja45mm": { pagina: 48, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+53', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+53', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Jambas', formula: 'H-39', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Zocalo y Cabezal', formula: 'A-39', corte: '45-45', cantidad: 2 } 
+                ] },
+                "ventanaRebatir1Hoja75mm": { pagina: 48, perfiles: [ 
+                    { codigo: 'MT-2220', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-2220', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0906', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0202', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0202', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Jambas', formula: 'H-47', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Zocalo y Cabezal', formula: 'A-47', corte: '45-45', cantidad: 2 } 
+                ] },
+                "ventanaRebatir2Hojas45mm": { pagina: 48, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+53', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+53', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Jambas', formula: 'H-39', corte: '45-45', cantidad: 4 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Zocalo y Cabezal', formula: '(A/2)-23', corte: '45-45', cantidad: 4 },
+                    { codigo: 'MT-0224', desc: 'Hoja Encuentro Central', formula: 'H-94', corte: '90', cantidad: 1 } 
+                ] },
+                "ventanaRebatir2Hojas75mm": { pagina: 48, perfiles: [ 
+                    { codigo: 'MT-2220', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-2220', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0906', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0202', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0202', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Jambas', formula: 'H-47', corte: '45-45', cantidad: 4 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Zocalo y Cabezal', formula: '(A/2)-27', corte: '45-45', cantidad: 4 },
+                    { codigo: 'MT-0224', desc: 'Hoja Encuentro Central', formula: 'H-102', corte: '90', cantidad: 1 }
+                ] },
+                "ventiluzRecto": { pagina: 63, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0227', desc: 'Hoja Jambas borde recto', formula: 'H-39', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0227', desc: 'Hoja Zocalo y cabezal borde recto', formula: 'A-39', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0213', desc: 'Acople Plano', formula: 'H', corte: '90', cantidad: 1 }, 
+                ] },
+                "ventiluzCurvo": { pagina: 63, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0236', desc: 'Hoja Jambas borde curvo', formula: 'H-39', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0236', desc: 'Hoja Zocalo y cabezal borde curvo', formula: 'A-39', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0213', desc: 'Acople Plano', formula: 'H', corte: '90', cantidad: 1 }, 
+                ] },
+                "banderolaRecto": { pagina: 63, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0215', desc: 'Hoja Jambas borde recto', formula: 'H-39', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0215', desc: 'Hoja Zocalo y cabezal borde recto', formula: 'A-39', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0213', desc: 'Acople Plano', formula: 'H', corte: '90', cantidad: 1 },  
+                ] },
+                "banderolaCurvo": { pagina: 63, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+36', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco Umbral y dintel', formula: 'A+36', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+54', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco Umbral y dintel', formula: 'A+54', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco umbral y dintel', formula: 'A', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0235', desc: 'Hoja Jambas borde curvo CV', formula: 'H-39', corte: '45-45', cantidad: 2 }, 
+                    { codigo: 'MT-0235', desc: 'Hoja Zocalo y cabezal borde curvo CV', formula: 'A-39', corte: '45-45', cantidad: 2 },
+                    { codigo: 'MT-0213', desc: 'Acople Plano', formula: 'H', corte: '90', cantidad: 1 },  
+                    //ver perfiles alternativos con contravidrio (CV) incorporado
+                ] },
+                "puertaRebatir1HojaBR": { pagina: 73, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+18', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco dintel', formula: 'A+36', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+27', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco dintel', formula: 'A+54', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco Dintel', formula: 'A', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-0214', desc: 'Hoja Jambas', formula: 'H-24', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0214', desc: 'Hoja Cabezal', formula: 'A-39', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-0218', desc: 'Hoja Travesaño', formula: 'A-192', corte: '90', cantidad: 1 }, 
+                    { codigo: 'MT-0219', desc: 'Hoja Zócalo', formula: 'A-192', corte: '90', cantidad: 1 } 
+                    //Jambas de contramarco, ajustar medida segun nivel de piso terminado
+                ] },
+                "puertaRebatir1HojaBC": { pagina: 73, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+18', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco dintel', formula: 'A+36', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+27', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco dintel', formula: 'A+54', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco Dintel', formula: 'A', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-1273', desc: 'Hoja Jambas', formula: 'H-24', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-1273', desc: 'Hoja Cabezal', formula: 'A-39', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-1272', desc: 'Hoja Travesaño', formula: 'A-192', corte: '90', cantidad: 1 }, 
+                    { codigo: 'MT-1223', desc: 'Hoja Zócalo', formula: 'A-192', corte: '90', cantidad: 1 } 
+                    //Jambas de contramarco, ajustar medida segun nivel de piso terminado
+                ] },
+                "puertaRebatir2HojasBR": { pagina: 78, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+18', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco dintel', formula: 'A+36', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+27', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco dintel', formula: 'A+54', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco Dintel', formula: 'A', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-0214', desc: 'Hoja Jambas', formula: 'H-24', corte: '45-90', cantidad: 4 }, 
+                    { codigo: 'MT-0214', desc: 'Hoja Cabezal', formula: '(A/2)-23', corte: '45', cantidad: 2 }, 
+                    { codigo: 'MT-0218', desc: 'Hoja Travesaño', formula: '(A/2)-175', corte: '90', cantidad: 1 }, 
+                    { codigo: 'MT-0219', desc: 'Hoja Zócalo', formula: '(A/2)-175', corte: '90', cantidad: 1 }, 
+                    { codigo: 'MT-0224', desc: 'Hoja Encuentro Central', formula: 'H-52', corte: '90', cantidad: 1 }
+                    //Jambas de contramarco, ajustar medida segun nivel de piso terminado 
+                ] },
+                "puertaRebatir2HojasBC": { pagina: 73, perfiles: [ 
+                    { codigo: 'MT-0205', desc: 'Premarco Jambas', formula: 'H+18', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0205', desc: 'Premarco dintel', formula: 'A+36', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0206', desc: 'Contramarco Jambas', formula: 'H+27', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0206', desc: 'Contramarco dintel', formula: 'A+54', corte: '45', cantidad: 1 },
+                    { codigo: 'MT-0216', desc: 'Marco Jambas', formula: 'H', corte: '45-90', cantidad: 2 }, 
+                    { codigo: 'MT-0216', desc: 'Marco Dintel', formula: 'A', corte: '45', cantidad: 1 }, 
+                    { codigo: 'MT-1273', desc: 'Hoja Jambas', formula: 'H-24', corte: '45-90', cantidad: 4 }, 
+                    { codigo: 'MT-1273', desc: 'Hoja Cabezal', formula: '(A/2)-23', corte: '45', cantidad: 2 }, 
+                    { codigo: 'MT-1272', desc: 'Hoja Travesaño', formula: '(A/2)-175', corte: '90', cantidad: 2 }, 
+                    { codigo: 'MT-1223', desc: 'Hoja Zócalo', formula: '(A/2)-175', corte: '90', cantidad: 2 },
+                    { codigo: 'MT-0224', desc: 'Hoja Encuentro Central', formula: 'H-52', corte: '90', cantidad: 1 }
+                    //Jambas de contramarco, ajustar medida segun nivel de piso terminado
+                ] },
+                "ventanaCorrediza2HojasVS": { pagina: 93, perfiles: [ { codigo: 'MT-0200', desc: 'Umbral y Dintel', formula: 'A-42', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0201', desc: 'Jambas', formula: 'H', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0203', desc: 'Parante Lateral (VS)', formula: 'H-79', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0204', desc: 'Zócalo/Cabezal (VS)', formula: '(A/2)-25', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0207', desc: 'Parante Central (VS)', formula: 'H-79', corte: '90-90', cantidad: 2 } ] },
+                "ventanaCorrediza2HojasDVH": { pagina: 93, perfiles: [ { codigo: 'MT-0200', desc: 'Umbral y Dintel', formula: 'A-42', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0201', desc: 'Jambas', formula: 'H', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0248', desc: 'Parante Lateral (DVH)', formula: 'H-79', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0249', desc: 'Zócalo/Cabezal (DVH)', formula: '(A/2)-25', corte: '90-90', cantidad: 4 }, { codigo: 'MT-0250', desc: 'Parante Central (DVH)', formula: 'H-79', corte: '90-90', cantidad: 2 } ] },
+                "puertaCorrediza2HojasVS": { pagina: 98, perfiles: [ { codigo: 'MT-0200', desc: 'Umbral y Dintel', formula: 'A-42', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0201', desc: 'Jambas', formula: 'H', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0203', desc: 'Parante Lateral (VS)', formula: 'H-79', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0209', desc: 'Zócalo Alto (VS)', formula: '(A/2)-25', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0204', desc: 'Cabezal (VS)', formula: '(A/2)-25', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0207', desc: 'Parante Central (VS)', formula: 'H-79', corte: '90-90', cantidad: 2 } ] },
+                "puertaCorrediza2HojasDVH": { pagina: 98, perfiles: [ { codigo: 'MT-0200', desc: 'Umbral y Dintel', formula: 'A-42', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0201', desc: 'Jambas', formula: 'H', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0248', desc: 'Parante Lateral (DVH)', formula: 'H-79', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0252', desc: 'Zócalo Alto (DVH)', formula: '(A/2)-25', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0249', desc: 'Cabezal (DVH)', formula: '(A/2)-25', corte: '90-90', cantidad: 2 }, { codigo: 'MT-0250', desc: 'Parante Central (DVH)', formula: 'H-79', corte: '90-90', cantidad: 2 } ] },
+            }
+        };
+
+        // --- ELEMENTOS DEL DOM ---
+        const lineaSelect = document.getElementById('lineaProducto');
+        const aberturaSelect = document.getElementById('tipoAbertura');
+        const inputAncho = document.getElementById('ancho');
+        const inputAlto = document.getElementById('alto');
+        const calcularBtn = document.getElementById('calcularBtn');
+        const resultadoDiv = document.getElementById('resultado');
+        const loader = document.getElementById('loader');
+        const printModal = document.getElementById('print-modal');
+        const printContentDiv = document.getElementById('print-content');
+        const okPrintBtn = document.getElementById('ok-print-btn');
+        const cancelPrintBtn = document.getElementById('cancel-print-btn');
+
+        // --- LÓGICA DE LA APLICACIÓN ---
+
+        function actualizarOpcionesDeAbertura() {
+            const linea = lineaSelect.value;
+            aberturaSelect.innerHTML = '<option value="">-- Elija una Opción --</option>';
+
+            if (linea && aberturasPorLinea[linea]) {
+                const nombres = aberturasPorLinea[linea]._nombres;
+                Object.keys(nombres).forEach(key => {
+                    const option = document.createElement('option');
+                    option.value = key;
+                    option.textContent = nombres[key];
+                    aberturaSelect.appendChild(option);
+                });
+                aberturaSelect.disabled = false;
+            } else {
+                aberturaSelect.disabled = true;
+            }
+        }
+
+        function calcularDespiece() {
+            const linea = lineaSelect.value;
+            const tipo = aberturaSelect.value;
+            const A = parseFloat(inputAncho.value);
+            const H = parseFloat(inputAlto.value);
+
+            resultadoDiv.innerHTML = '';
+            loader.classList.remove('hidden');
+            loader.classList.add('flex');
+
+            if (!linea || !tipo || isNaN(A) || isNaN(H) || A <= 0 || H <= 0) {
+                setTimeout(() => {
+                    loader.classList.add('hidden');
+                    loader.classList.remove('flex');
+                    mostrarError("Por favor, complete todos los campos con valores válidos.");
+                }, 500);
+                return;
+            }
+
+            const data = aberturasPorLinea[linea][tipo];
+            if (!data) {
+                 setTimeout(() => {
+                    loader.classList.add('hidden');
+                    loader.classList.remove('flex');
+                    mostrarError("No se encontraron datos para la abertura seleccionada.");
+                }, 500);
+                return;
+            }
+
+            setTimeout(() => {
+                loader.classList.add('hidden');
+                loader.classList.remove('flex');
+
+                const despiece = data.perfiles.map(perfil => {
+                    // Prevenir errores con eval si la fórmula está mal escrita
+                    let medida = 0;
+                    try {
+                         medida = eval(perfil.formula.replace(/A/g, A).replace(/H/g, H));
+                    } catch (e) {
+                        console.error("Error al evaluar la fórmula:", perfil.formula, e);
+                    }
+                    return { ...perfil, medida: Math.round(medida * 100) / 100 };
+                });
+                
+                const { barrasNecesarias, sobrantes, pesoBrutoTotal, pesoNetoTotal } = calcularBarrasSobrantesYPesos(despiece);
+
+                mostrarResultados(despiece, barrasNecesarias, sobrantes, pesoBrutoTotal, pesoNetoTotal, data.pagina, linea);
+            }, 1000);
+        }
+
+        function calcularBarrasSobrantesYPesos(despiece) {
+            const perfilesAgrupados = {};
+            let pesoNetoTotal = 0;
+
+            despiece.forEach(p => {
+                const pesoInfo = pesosPerfiles[p.codigo];
+                if(pesoInfo) {
+                    pesoNetoTotal += (p.medida / 1000) * p.cantidad * pesoInfo.peso_kg_m;
+                }
+
+                if (!perfilesAgrupados[p.codigo]) {
+                    perfilesAgrupados[p.codigo] = { piezas: [], desc: p.desc };
+                }
+                for (let i = 0; i < p.cantidad; i++) {
+                    perfilesAgrupados[p.codigo].piezas.push(p.medida);
+                }
+            });
+
+            const barrasNecesarias = [];
+            const sobrantes = [];
+            let pesoBrutoTotal = 0;
+
+            for (const codigo in perfilesAgrupados) {
+                const pesoInfo = pesosPerfiles[codigo];
+                if (!pesoInfo) {
+                    console.warn(`No se encontró peso para el perfil: ${codigo}`);
+                    continue;
+                }
+
+                const pesoPorMetro = pesoInfo.peso_kg_m;
+                const pesoPorBarra = pesoPorMetro * 6;
+                const piezas = perfilesAgrupados[codigo].piezas.sort((a, b) => b - a);
+                
+                let barras = [6000];
+                piezas.forEach(pieza => {
+                    let piezaColocada = false;
+                    for (let i = 0; i < barras.length; i++) {
+                        if (barras[i] >= pieza) {
+                            barras[i] -= pieza;
+                            piezaColocada = true;
+                            break;
+                        }
+                    }
+                    if (!piezaColocada) {
+                        barras.push(6000 - pieza);
+                    }
+                });
+
+                const cantidadBarras = barras.length;
+                const pesoParcial = pesoPorBarra * cantidadBarras;
+                pesoBrutoTotal += pesoParcial;
+
+                barrasNecesarias.push({
+                    codigo,
+                    desc: perfilesAgrupados[codigo].desc,
+                    barras: cantidadBarras,
+                    pesoPorBarra: pesoPorBarra.toFixed(2),
+                    pesoParcial: pesoParcial.toFixed(2)
+                });
+
+                barras.forEach((sobranteMM, index) => {
+                    if (sobranteMM > 10) { // Aumentar margen para sobrantes útiles
+                        sobrantes.push({
+                            codigo,
+                            desc: `Sobrante de Barra ${index + 1}`,
+                            longitud: sobranteMM.toFixed(2),
+                            peso: (sobranteMM / 1000 * pesoPorMetro).toFixed(2)
+                        });
+                    }
+                });
+            }
+            
+            return { 
+                barrasNecesarias: barrasNecesarias.sort((a, b) => a.codigo.localeCompare(b.codigo)),
+                sobrantes: sobrantes.sort((a, b) => a.codigo.localeCompare(b.codigo)),
+                pesoBrutoTotal,
+                pesoNetoTotal
+            };
+        }
+        
+        function mostrarResultados(despiece, barras, sobrantes, pesoBrutoTotal, pesoNetoTotal, pagina, linea) {
+            const nombreAbertura = aberturaSelect.options[aberturaSelect.selectedIndex].text;
+            
+            let html = `
+                <div class="bg-white rounded-xl shadow-md p-6 animate-fade-in space-y-6">
+                    <h2 class="text-xl font-bold mb-2 border-b pb-3">Resultados para: ${nombreAbertura}</h2>
+                    
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                             <h3 class="text-lg font-semibold text-gray-800">Lista de Cortes</h3>
+                             <button id="show-print-modal-btn" class="bg-indigo-500 text-white text-sm font-bold py-2 px-3 rounded-lg hover:bg-indigo-600 transition">
+                                Imprimir Lista de Cortes
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white border rounded-lg">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Perfil</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Descripción</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Cantidad</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Medida (mm)</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Corte</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    ${despiece.map(p => `
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap font-medium">${p.codigo}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-gray-600">${p.desc}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right">${p.cantidad}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right font-semibold text-blue-600">${p.medida}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right">${p.corte}°</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                                <tfoot class="bg-gray-100">
+                                    <tr>
+                                        <td colspan="4" class="px-4 py-3 text-right font-bold text-gray-700">Peso Neto Total (kg):</td>
+                                        <td class="px-4 py-3 text-right font-bold text-gray-900">${pesoNetoTotal.toFixed(2)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">Perfiles a Comprar (Barras de 6m)</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white border rounded-lg">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Perfil</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Barras</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Peso/Barra (kg)</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Peso Parcial (kg)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    ${barras.map(b => `
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap font-medium">${b.codigo} <span class="text-gray-500 text-sm block">${b.desc}</span></td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right font-bold text-green-600">${b.barras}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right">${b.pesoPorBarra}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right font-semibold">${b.pesoParcial}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                                <tfoot class="bg-gray-100">
+                                    <tr>
+                                        <td colspan="3" class="px-4 py-3 text-right font-bold text-gray-700">Peso Bruto Total (kg):</td>
+                                        <td class="px-4 py-3 text-right font-bold text-gray-900">${pesoBrutoTotal.toFixed(2)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    ${sobrantes.length > 0 ? `
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">Sobrantes de Perfil (Recortes)</h3>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white border rounded-lg">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Perfil</th>
+                                        <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Descripción</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Longitud (mm)</th>
+                                        <th class="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Peso (kg)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    ${sobrantes.map(s => `
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap font-medium">${s.codigo}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-gray-600">${s.desc}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right font-semibold text-orange-600">${s.longitud}</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-right">${s.peso}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-3">Cálculo de Costos</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                            <div class="flex justify-between items-center bg-white p-3 rounded-lg border">
+                                <span class="font-medium">Peso Bruto Total:</span>
+                                <span id="pesoTotalBruto" class="text-xl font-bold text-blue-600">${pesoBrutoTotal.toFixed(2)} kg</span>
+                            </div>
+                            <div class="flex justify-between items-center bg-white p-3 rounded-lg border">
+                                <span class="font-medium">Peso Neto Abertura:</span>
+                                <span id="pesoTotalNeto" class="text-xl font-bold text-green-600">${pesoNetoTotal.toFixed(2)} kg</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center gap-2">
+                            <input type="number" id="valorKilo" placeholder="Ingresar valor por kg ($)" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                            <button id="calcularCostoBtn" class="w-full sm:w-auto bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 transition">Calcular Costo</button>
+                        </div>
+                        <div id="resultadoCosto" class="mt-4"></div>
+                    </div>
+                    
+                    <p class="text-xs text-gray-500 pt-4 text-center border-t">Cálculos basados en la página <strong>${pagina}</strong> del manual MDT Línea ${linea.charAt(0).toUpperCase() + linea.slice(1)}.</p>
+                </div>
+            `;
+            resultadoDiv.innerHTML = html;
+
+            document.getElementById('show-print-modal-btn').addEventListener('click', () => {
+                prepararEImprimir(nombreAbertura, inputAncho.value, inputAlto.value, despiece);
+            });
+            
+            document.getElementById('calcularCostoBtn').addEventListener('click', () => {
+                const valorKilo = parseFloat(document.getElementById('valorKilo').value);
+                const pesoBrutoVal = parseFloat(document.getElementById('pesoTotalBruto').textContent);
+                const pesoNetoVal = parseFloat(document.getElementById('pesoTotalNeto').textContent);
+                const resultadoCostoDiv = document.getElementById('resultadoCosto');
+
+                if (isNaN(valorKilo) || valorKilo <= 0) {
+                    resultadoCostoDiv.innerHTML = `<p class="text-red-600 font-medium text-center">Ingrese un valor por kilo válido.</p>`;
+                } else {
+                    const costoBruto = valorKilo * pesoBrutoVal;
+                    const costoNeto = valorKilo * pesoNetoVal;
+                    resultadoCostoDiv.innerHTML = `
+                        <div class="space-y-2 text-right bg-white p-4 rounded-lg border">
+                            <p class="text-lg flex justify-between"><span class="font-medium text-gray-600">Costo Total (material a comprar):</span> <span class="text-xl font-bold text-gray-800">$ ${costoBruto.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></p>
+                            <p class="text-lg flex justify-between"><span class="font-medium text-green-700">Costo Abertura (material neto):</span> <span class="text-xl font-bold text-green-700">$ ${costoNeto.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></p>
+                        </div>
+                    `;
+                }
+            });
+        }
+
+        function prepararEImprimir(nombreAbertura, ancho, alto, despiece) {
+            const now = new Date();
+            const fecha = now.toLocaleDateString('es-AR');
+            const hora = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+
+            // Simple text padding function
+            const pad = (str, len, char = ' ') => String(str).padEnd(len, char);
+            const padStart = (str, len, char = ' ') => String(str).padStart(len, char);
+
+            let printHTML = `
+                <pre style="white-space: pre-wrap; word-wrap: break-word;">
+          *** LISTA DE CORTES ***
+Abertura: ${nombreAbertura}
+Medidas: ${ancho}mm x ${alto}mm
+--------------------------------------------
+${pad('Perfil', 9)}${pad('Descripcion', 17)}${pad('Cant', 5)}${padStart('Largo', 5)}${padStart('Corte', 7)}
+--------------------------------------------
+${despiece.map(p => 
+`${pad(p.codigo, 9)}${pad(p.desc.substring(0, 15), 18)}${pad('x' + p.cantidad, 2)}${padStart(p.medida.toFixed(0), 6)}${padStart(p.corte + '°', 8)}`
+).join('\n')}
+--------------------------------------------
+Fecha: ${fecha} ${hora}
+                </pre>
+            `;
+            
+            printContentDiv.innerHTML = printHTML;
+            printModal.style.display = 'flex';
+        }
+
+        function mostrarError(mensaje) {
+            resultadoDiv.innerHTML = `
+                <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-lg shadow-md animate-fade-in" role="alert">
+                    <p class="font-bold">Error</p>
+                    <p>${mensaje}</p>
+                </div>
+            `;
+        }
+
+        // --- INICIALIZACIÓN ---
+        lineaSelect.addEventListener('change', actualizarOpcionesDeAbertura);
+        calcularBtn.addEventListener('click', calcularDespiece);
+
+        okPrintBtn.addEventListener('click', () => {
+            window.print();
+        });
+
+        cancelPrintBtn.addEventListener('click', () => {
+            printModal.style.display = 'none';
+        });
+        
+        const style = document.createElement('style');
+        style.innerHTML = `
+            @keyframes fade-in {
+                from { opacity: 0; transform: translateY(-10px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            .animate-fade-in {
+                animation: fade-in 0.5s ease-out forwards;
+            }
+        `;
+        document.head.appendChild(style);
+
+    </script>
+</body>
+</html>
